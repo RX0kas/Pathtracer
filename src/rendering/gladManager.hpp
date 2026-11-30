@@ -17,13 +17,6 @@
 #include "glad/glad.h"
 #include "GLFW/glfw3.h"
 
-struct Sphere {
-   glm::vec3 center;
-   float radius;
-};
-
-constexpr int NBR_SPHERES = 3;
-
 class gladManager {
 public:
    static void init(GLFWwindow* glfw_window) {
@@ -49,24 +42,6 @@ public:
 
    static void unbindVAO(unsigned int* VAO) {
       glDeleteVertexArrays(1, VAO);
-   }
-
-   static void createUBO(unsigned int shaderProgram, const std::vector<Sphere>& spheres) {
-      // Create and bind the UBO
-      GLuint uboSphere;
-      glGenBuffers(1, &uboSphere);
-      glBindBuffer(GL_UNIFORM_BUFFER, uboSphere);
-      glBufferData(GL_UNIFORM_BUFFER, sizeof(Sphere) * NBR_SPHERES, NULL, GL_DYNAMIC_DRAW);
-
-      // Bind the UBO to a specific binding point
-      GLuint uniformBlockIndex = glGetUniformBlockIndex(shaderProgram, "LightBlock");
-      glUniformBlockBinding(shaderProgram, uniformBlockIndex, 0);
-      glBindBufferBase(GL_UNIFORM_BUFFER, 0, uboSphere);
-
-      // Update the data in the UBO
-      glBindBuffer(GL_UNIFORM_BUFFER, uboSphere);
-      glBufferSubData(GL_UNIFORM_BUFFER, 0, spheres.size(), spheres.data());
-      glBindBuffer(GL_UNIFORM_BUFFER, 0);
    }
 
    static void clear() {
@@ -131,32 +106,9 @@ public:
       }
    }
 
-   static void renderingToTexture(int width, int height) {
-      int index = writeToFirstTexture ? 0 : 1;
-      glBindFramebuffer(GL_FRAMEBUFFER, framebuffers[index]);
-      glViewport(0, 0, width, height);
-
-      // alterne pour la prochaine frame
-      writeToFirstTexture = !writeToFirstTexture;
-   }
-
-   static GLuint getAccumTexture() {
-      // renvoie la texture "ancienne" (celle qu’on ne vient pas de remplir)
-      return textures[writeToFirstTexture ? 1 : 0];
-   }
-
-   static void incrementFrameSinceLastMove() {
-      frameSinceLastMove++;
-   }
-
-   static int getFrameSinceLastMove() {
-      return frameSinceLastMove;
-   }
-
 public:
    static GLuint framebuffers[2];
    static GLuint textures[2];
-   static bool writeToFirstTexture;
    static int frameSinceLastMove;
 private:
    static std::unique_ptr<Camera> camera;

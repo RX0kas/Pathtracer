@@ -42,9 +42,6 @@ Sphere getDefaultSphere() {
     return Sphere(vec3(0),0,getDefaultMaterial());
 }
 
-const vec4 RED = vec4(1,0,0,1);
-const vec4 BLACK = vec4(0,0,0,1);
-
 struct Ray {
     vec3 origin;
     vec3 direction;
@@ -78,21 +75,22 @@ uint wang_hash(uint x) {
 uint generateSeed(int i) {
     uint seed = uint(gl_FragCoord.x) * 1973u + uint(gl_FragCoord.y) * 9277u + uint(time + 1) * 26699u + uint(i) * 911247u + uint(lastMove) * 54782u;
     seed = wang_hash(seed);
-    return seed;
+    // xorshift32 stays at 0 forever if its state is 0
+    return seed == 0u ? 1u : seed;
 }
 float randf(inout uint state) {
     // xorshift32 variant
     state ^= state << 13;
     state ^= state >> 17;
     state ^= state << 5;
-    // normalize to [0,1)
-    return float(state) / 4294967295.0;
+    // keep the top 24 bits: exactly representable in a float, result in [0,1)
+    return float(state >> 8) * (1.0 / 16777216.0);
 }
 
 // --- Cosine-weighted hemisphere sampling ---
 vec3 cosineSampleHemisphere(float u1, float u2) {
     float r = sqrt(u1);
-    float theta = 2.0 * 3.14159265359 * u2;
+    float theta = TWO_PI * u2;
     float x = r * cos(theta);
     float y = r * sin(theta);
     float z = sqrt(max(0.0, 1.0 - u1));
@@ -177,8 +175,11 @@ vec3 Trace(Ray ray,int i) {
             break;
         }
 
+        // normal on the side the ray comes from (also correct if the ray starts inside a sphere)
+        vec3 normal = faceforward(hit.normal, ray.direction, hit.normal);
+
         // offset to avoid self-intersection
-        ray.origin = hit.hitPoint + hit.normal * 1e-4;
+        ray.origin = hit.hitPoint + normal * 1e-4;
 
         // if emitter -> accumulate emission * throughput
         float emit = hit.sphere.material.emissionStrength;
@@ -189,7 +190,7 @@ vec3 Trace(Ray ray,int i) {
         }
 
         // sample new direction cosine-weighted around normal
-        vec3 newDir = sampleHemisphereCosine(hit.normal, seed);
+        vec3 newDir = sampleHemisphereCosine(normal, seed);
 
         // update throughput: for lambertian BRDF = albedo/pi and pdf = cos(theta)/pi
         // BRDF/pdf => albedo (cancels pi), so we can simply multiply by albedo
@@ -213,6 +214,7 @@ vec3 Trace(Ray ray,int i) {
 vec4 combine_with_old_frame(vec4 newPixel, vec2 texCoord) {
     vec4 oldPixel = texture(oldFrame, texCoord);
 
+    // oldFrame holds the mean of the lastMove previous frames: running average
     float weight = 1.0 / float(lastMove + 1);
     return mix(oldPixel, newPixel, weight);
 }
@@ -220,7 +222,6 @@ vec4 combine_with_old_frame(vec4 newPixel, vec2 texCoord) {
 void main()
 {
     vec2 texCoord = gl_FragCoord.xy / resolution;
-    Ray r = Ray(camPos, getRayDir(camDir, camUp, texCoord));
 
     Material m0;
     m0.color = vec4(1,0,0,1);
@@ -245,19 +246,19 @@ void main()
     spheres[2] = Sphere(vec3(3.5,-1.5,10), 1.0, m2);
     spheres[3] = Sphere(vec3(0,-102,10), 100.0, floorM);
 
-    vec3 allColor[100];
-    float xAvg = 0;
-    float yAvg = 0;
-    float zAvg = 0;
+    vec3 sum = vec3(0.0);
     for (int i=0;i<rayPerPixel;i++) {
-        vec3 t = Trace(r,i);
-        xAvg += t.x;
-        yAvg += t.y;
-        zAvg += t.z;
+        // Anti-aliasing: random point inside the pixel for each sample.
+        // Seeds i >= rayPerPixel are never used by Trace, so the jitter is not correlated with the bounces.
+        uint jitterSeed = generateSeed(i + rayPerPixel);
+        vec2 jitter = vec2(randf(jitterSeed), randf(jitterSeed));
+        vec2 sampleCoord = (floor(gl_FragCoord.xy) + jitter) / resolution;
+        Ray r = Ray(camPos, getRayDir(camDir, camUp, sampleCoord));
+        sum += Trace(r,i);
     }
-    vec4 newColor = vec4(xAvg/rayPerPixel,yAvg/rayPerPixel,zAvg/rayPerPixel, 1.0);
+    vec4 newColor = vec4(sum / float(rayPerPixel), 1.0);
 
-    if (lastMove<=1)
+    if (lastMove == 0)
         FragColor = newColor;
     else
         FragColor = combine_with_old_frame(newColor,texCoord);

@@ -14,21 +14,6 @@
 
 Window* window;
 
-std::vector<Sphere> spheres = {
-   Sphere{
-      .center = glm::vec3(0, 0, 10),
-      .radius = 2
-   },
-   Sphere{
-      .center = glm::vec3(10, 0, 10),
-      .radius = 1
-   },
-   Sphere{
-      .center = glm::vec3(10, 0, 10),
-      .radius = 1
-   }
-};
-
 int main() {
    printf("Initializing GLFW\n");
    window = windowInit("RayTracer",800,600);
@@ -128,10 +113,10 @@ int main() {
       ImGui::End();
 
       // Shader things
+      // frameSinceLastMove = number of frames already accumulated (0 = start from scratch).
+      // The mouse and resize callbacks also reset it to 0; it is incremented after rendering.
       if (moved) {
          gladManager::frameSinceLastMove = 0;
-      } else {
-         gladManager::frameSinceLastMove++;
       }
 
       int writeIndex = (gladManager::frameSinceLastMove % 2 == 0) ? 0 : 1;
@@ -145,17 +130,18 @@ int main() {
       shader.setVec3f("camDir",dir.x,dir.y,dir.z);
       shader.setVec3f("camUp",up.x,up.y,up.z);
       shader.setVec3f("camPos",pos.x,pos.y,pos.z);
-      shader.setUInt("time",time);
+      shader.setInt("time", static_cast<int>(time));
       shader.setInt("maxBounces",maxBounces);
       shader.setInt("lastMove", gladManager::frameSinceLastMove);
       shader.setInt("rayPerPixel",rayPerPixel);
       // Send old frame
       glActiveTexture(GL_TEXTURE0);
-      glBindTexture(GL_TEXTURE_2D, gladManager::getAccumTexture());
+      glBindTexture(GL_TEXTURE_2D, gladManager::textures[readIndex]);
       glUniform1i(glGetUniformLocation(shader.getProgram(), "oldFrame"), 0);
 
       // Render Triangle
       gladManager::draw();
+      gladManager::frameSinceLastMove++;
 
       // Show the texture to the screen so the raytraced image
       glBindFramebuffer(GL_FRAMEBUFFER, 0);
