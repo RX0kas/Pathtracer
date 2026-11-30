@@ -65,7 +65,7 @@ target_link_libraries(imgui_glfw_opengl3 PUBLIC glfw OpenGL::GL)
 FetchContent_Declare(
         glm
         GIT_REPOSITORY	https://github.com/g-truc/glm.git
-        GIT_TAG 	bf71a834948186f4097caa076cd2663c69a10e1e #refs/tags/1.0.1
+        GIT_TAG 	6f14f4792a0cde5d0cf2c910506724d61cb95834 #refs/tags/1.0.1
 )
 
 FetchContent_MakeAvailable(glm)
@@ -78,7 +78,7 @@ add_executable(Raytracer
         src/rendering/gladManager.hpp
         src/glad/glad.c src/glad/glad.h src/glad/khrplatform.h
         src/rendering/shader.cpp src/rendering/shader.hpp
-        src/rendering/Camera.hpp
+        src/rendering/camera.hpp
         src/rendering/gladManager.cpp
         src/rendering/camera.cpp
 )
